@@ -33,9 +33,9 @@ main{max-width:880px;margin:0 auto;padding:24px max(4vw,16px) 64px}
 label.l{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
 input[type=text]{width:100%;font:16px Inter,sans-serif;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
 input[type=text]:focus-visible,button:focus-visible,.opt:has(input:focus-visible){outline:3px solid var(--co2);outline-offset:2px}
-.vars{display:flex;flex-wrap:wrap;gap:8px}
-.vb{font:600 16px 'Space Grotesk',sans-serif;min-width:48px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
-.vb[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
+.vbadge{display:inline-flex;align-items:center;gap:10px;font:600 16px 'Space Grotesk',sans-serif}
+.vbadge b{display:inline-grid;place-items:center;min-width:48px;min-height:44px;padding:0 14px;border-radius:8px;background:var(--co);color:#fff;font-size:20px}
+.vbadge small{font:400 14px Inter,sans-serif;color:var(--mute)}
 .grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
 .cell{aspect-ratio:1;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);background:var(--bg);font:600 13px 'Space Grotesk',sans-serif;color:var(--mute);text-decoration:none;position:relative}
 .cell.r1{box-shadow:inset 0 -4px 0 var(--r1)}.cell.r2{box-shadow:inset 0 -4px 0 var(--r2)}
@@ -78,7 +78,7 @@ input[type=text]:focus-visible,button:focus-visible,.opt:has(input:focus-visible
 <body>
 <header class="strip"><div class="in">
   <h1>Тест: сопровождение и ремонт Hardware</h1>
-  <p>РК1 + РК2 · 20 вопросов · 5 вариантов</p>
+  <p>РК1 + РК2 · 20 вопросов · вариант выдаётся случайно</p>
 </div></header>
 
 <main>
@@ -87,8 +87,8 @@ input[type=text]:focus-visible,button:focus-visible,.opt:has(input:focus-visible
       <label class="l" for="fio">Ф.И.О. и группа</label>
       <input type="text" id="fio" autocomplete="name" placeholder="Например: Иванов Иван, УС ВТ 24-2">
       <div style="height:14px"></div>
-      <span class="l" id="vl">Вариант</span>
-      <div class="vars" role="group" aria-labelledby="vl" id="vars"></div>
+      <span class="l">Ваш вариант</span>
+      <div class="vbadge"><b id="vnum">–</b><small>выдан случайно</small></div>
       <div class="meta">
         <span class="key"><i style="background:var(--r1);outline:1px solid var(--line)"></i>вопрос из РК1</span>
         <span class="key"><i style="background:var(--r2);outline:1px solid var(--line)"></i>вопрос из РК2</span>
@@ -135,9 +135,7 @@ const store = {
   set(){ try { localStorage.setItem('hw-quiz', JSON.stringify({v, ans, fio: $('fio').value, t0, checked})); } catch(e){} }
 };
 
-function renderVars(){
-  $('vars').innerHTML = V.map((_, i) => `<button class="vb" type="button" data-v="${i}" aria-pressed="${i===v}">${i+1}</button>`).join('');
-}
+function renderVars(){ $('vnum').textContent = v + 1; }
 function renderQs(){
   $('qs').innerHTML = V[v].map((q, i) => `
     <li class="q" id="q${i+1}">
@@ -176,7 +174,6 @@ function sync(){
   $('cnt').textContent = n;
   $('check').disabled = checked;
   $('fio').disabled = checked;
-  document.querySelectorAll('.vb').forEach(b => { b.disabled = checked && +b.dataset.v !== v; });
   if (checked) showResult(); else $('res').hidden = true;
   store.set();
 }
@@ -198,17 +195,8 @@ function clock(){
 function setVariant(i, keep){
   v = i; if (!keep){ ans = Array(20).fill(-1); t0 = Date.now(); checked = false; }
   renderVars(); renderQs(); sync(); clock();
-  try { history.replaceState(null, '', '#variant-' + (v+1)); } catch(e){}
 }
 
-$('vars').addEventListener('click', e => {
-  const b = e.target.closest('.vb'); if (!b || checked) return;
-  const i = +b.dataset.v; if (i === v) return;
-  if (ans.some(a => a >= 0)) {
-    $('err').textContent = 'Ответы этого варианта сброшены — выбран вариант ' + (i+1) + '.';
-  } else $('err').textContent = '';
-  setVariant(i);
-});
 $('qs').addEventListener('change', e => {
   if (checked || e.target.type !== 'radio') return;
   ans[+e.target.name.slice(1)] = +e.target.value; $('err').textContent = ''; sync();
@@ -233,16 +221,16 @@ $('reset').addEventListener('click', () => {
   $('reset').dataset.confirm = ''; $('err').textContent = ''; $('check').dataset.confirm = '';
   $('fio').disabled = false; setVariant(v); window.scrollTo(0, 0);
 });
-addEventListener('hashchange', () => {
-  const m = location.hash.match(/^#variant-([1-5])$/);
-  if (m && !checked && +m[1] - 1 !== v) setVariant(+m[1] - 1);
-});
+function randomVariant(){
+  try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % V.length; } catch(e){ return Math.floor(Math.random() * V.length); }
+}
 
-const saved = store.get(), m = location.hash.match(/^#variant-([1-5])$/);
-if (saved && Array.isArray(saved.ans) && saved.ans.length === 20 && (!m || +m[1] - 1 === saved.v)) {
+const saved = store.get();
+if (saved && Array.isArray(saved.ans) && saved.ans.length === 20 && saved.v >= 0 && saved.v < V.length) {
   ans = saved.ans; t0 = saved.t0 || Date.now(); checked = !!saved.checked; $('fio').value = saved.fio || '';
   setVariant(saved.v | 0, true);
-} else setVariant(m ? +m[1] - 1 : 0);
+} else setVariant(randomVariant());
+try { if (/^#variant-/.test(location.hash)) history.replaceState(null, '', location.pathname); } catch(e){}
 tick = setInterval(clock, 1000);
 }
 </script>
