@@ -80,7 +80,7 @@ input[type=text]:focus-visible,button:focus-visible,.opt:has(input:focus-visible
 <body>
 <header class="strip"><div class="in">
   <h1>Тест: сопровождение и ремонт Hardware</h1>
-  <p>РК1 + РК2 · 20 вопросов · 2 попытки</p>
+  <p>РК1 + РК2 · 20 вопросов · 1 попытка</p>
 </div></header>
 
 <main>
@@ -95,12 +95,12 @@ input[type=text]:focus-visible,button:focus-visible,.opt:has(input:focus-visible
         <span class="key"><i style="background:var(--r1);outline:1px solid var(--line)"></i>вопрос из РК1</span>
         <span class="key"><i style="background:var(--r2);outline:1px solid var(--line)"></i>вопрос из РК2</span>
       </div>
-      <p class="rules">2 попытки, вторая — на другом варианте. Переключение на другие вкладки фиксируется. Результат автоматически уходит преподавателю.</p>
+      <p class="rules">Тест проходится один раз. Переключение на другие вкладки фиксируется. Результат автоматически уходит преподавателю.</p>
     </div>
     <div>
       <span class="l">Бланк ответов — нажмите номер, чтобы перейти к вопросу</span>
       <div class="grid" id="grid"></div>
-      <div class="meta"><span>Отвечено: <b id="cnt">0</b> из 20</span><span>Время: <b id="tm">0:00</b></span><span>Попытка: <b id="att">1</b> из 2</span></div>
+      <div class="meta"><span>Отвечено: <b id="cnt">0</b> из 20</span><span>Время: <b id="tm">0:00</b></span></div>
     </div>
   </section>
 
@@ -120,7 +120,7 @@ input[type=text]:focus-visible,button:focus-visible,.opt:has(input:focus-visible
     </div>
     <p class="sendst" id="sendst"></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
-      <button class="btn" id="next" type="button" hidden>Попытка 2 — другой вариант</button>
+      <button class="btn" id="next" type="button" hidden>Пройти ещё раз</button>
       <button class="btn sec" id="resend" type="button" hidden>Отправить результат ещё раз</button>
     </div>
     <p class="note" id="resnote"></p>
@@ -131,7 +131,7 @@ input[type=text]:focus-visible,button:focus-visible,.opt:has(input:focus-visible
 <script>
 {
 const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxqECcQx-hXBUqPgvrg5xv-aZMzEPswgMmodw-Do6BZMpQSAjfqnsKhz0G0buV1bxBA/exec';
-const SALT = 'hw-v1|', KEY = 'hw-quiz-v2', MAXA = 2;
+const SALT = 'hw-v1|', KEY = 'hw-quiz-v2', MAXA = 1;
 const V = JSON.parse(document.getElementById('data').textContent);
 const L = ['A','B','C','D'];
 const $ = id => document.getElementById(id);
@@ -194,7 +194,6 @@ function sync(){
     return `<a class="cell r${q.r} ${s}" href="#q${i+1}" title="Вопрос ${i+1}">${ans[i] >= 0 ? L[ans[i]] : i + 1}</a>`;
   }).join('');
   $('cnt').textContent = ans.filter(a => a >= 0).length;
-  $('att').textContent = st.cur ? st.attempts.length + 1 : Math.max(1, st.attempts.length);
   $('check').hidden = done;
   $('fio').value = st.name || $('fio').value;
   $('fio').disabled = st.attempts.length > 0 || done;
@@ -208,7 +207,7 @@ function showResult(){
   const a = st.attempts[st.attempts.length - 1];
   $('score').textContent = `${a.score}/20`;
   $('grade').textContent = `${a.grade[0].toUpperCase() + a.grade.slice(1)} — ${a.percent}%`;
-  $('who').textContent = `${st.name} · Вариант ${a.v + 1} · попытка ${st.attempts.length} из ${MAXA} · время ${fmtT(a.seconds)}`;
+  $('who').textContent = `${st.name} · Вариант ${a.v + 1} · время ${fmtT(a.seconds)}`;
   $('tm').textContent = fmtT(a.seconds);
   $('res').hidden = false;
   requestAnimationFrame(() => { $('mt').style.width = a.percent + '%'; });
@@ -216,7 +215,7 @@ function showResult(){
   $('next').hidden = left <= 0;
   const best = Math.max(...st.attempts.map(x => x.percent));
   $('resnote').textContent = (st.attempts.length > 1 ? `Все попытки: ${st.attempts.map(x => x.percent + '%').join(' · ')}. Лучший результат: ${best}%. ` : '')
-    + (left > 0 ? `Осталась ${left} попытка — она будет на другом варианте.` : 'Попытки закончились.')
+    + (left > 0 ? '' : 'Тест завершён.')
     + ' Шкала: 90–100% — «отлично», 70–89% — «хорошо», 50–69% — «удовл.», 0–49% — «неудовл.».';
   sendStatus(a);
 }
@@ -233,10 +232,13 @@ async function send(idx){
   const payload = { quiz: 'hardware', name: st.name, variant: a.v + 1, attempt: idx + 1, score: a.score, total: 20,
     percent: a.percent, grade: a.grade, seconds: a.seconds, away: a.away,
     answers: a.ans.map((x, i) => `${i+1}${x >= 0 ? L[x] : '-'}${a.marks[i] ? '+' : ''}`).join(' ') };
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const tmo = ctl ? setTimeout(() => ctl.abort(), 20000) : null;
   try {
-    await fetch(ENDPOINT, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+    await fetch(ENDPOINT, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined });
     a.sent = true;
   } catch(e) { a.sent = false; }
+  clearTimeout(tmo);
   save();
   if (idx === st.attempts.length - 1 && !$('res').hidden) sendStatus(a);
 }
